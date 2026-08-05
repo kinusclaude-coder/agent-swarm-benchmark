@@ -224,11 +224,19 @@ function usage() {
   node scripts/team.mjs packet <arquivo-da-tarefa> [arquivos-de-contexto...]
   node scripts/team.mjs doctor
 
+Status das lanes (protocolo de andamento):
+  node scripts/status.mjs set --lane <lane> --modelo <nome> --tarefa <resumo> --eta <estimativa> --estado <em andamento|teste|bloqueado|concluido>
+  node scripts/status.mjs show
+
 --risk e obrigatorio em route: a politica nao tem risco padrao.`);
 }
 
 export function parseArgs(argv) {
-  const valueFlags = new Set(['--risk', '--capacity', '--deepseek-budget', '--owner', '--context', '--mode', '--worktree', '--reason']);
+  const valueFlags = new Set([
+    '--risk', '--capacity', '--deepseek-budget', '--owner', '--context', '--mode', '--worktree', '--reason',
+    // protocolo de status das lanes (scripts/status.mjs)
+    '--lane', '--modelo', '--tarefa', '--eta', '--estado',
+  ]);
   const positionals = [];
   const flags = {};
   for (let index = 0; index < argv.length; index += 1) {
@@ -370,11 +378,14 @@ function doctor() {
       'claude-lane: implementa em worktree proprio; nunca julga o proprio diff',
       'claude-juiz: revisa diff/testes/alternativas; nunca edita nem integra',
     ],
+    statusProtocol: 'TIME: <lane> | MODELO: <nome> | TAREFA: <resumo> | ETA: <estimativa> | ESTADO: <em andamento|teste|bloqueado|concluido>',
+    statusFile: 'context/STATUS.md (node scripts/status.mjs set|show)',
     rules: [
       'route exige --risk explicito',
       'um unico dono por rodada em context/OWNER.md; troca exige handoff no ledger',
       'risco critico exige segunda revisao independente do autor',
       'todo codigo de agente exige testes antes de merge',
+      'cada lane publica a linha de status a cada troca de estado e registra em context/STATUS.md',
     ],
   }, null, 2));
 }

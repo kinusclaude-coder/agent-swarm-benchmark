@@ -73,6 +73,30 @@ OMO_INSTALL_CMD="npx -y oh-my-opencode-slim@latest install"
 OPENCODE_CFG="${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}"
 DEPS_PENDING=""
 
+# A skill i-have-adhd nao tem pacote publicado: instala-se clonando o repo em um diretorio
+# temporario e copiando apenas skills/i-have-adhd para o diretorio de skills desta versao.
+ADHD_REPO="https://github.com/ayghri/i-have-adhd.git"
+case "$SKILL_DIR" in
+  *"/.codex/"*) SKILLS_HOME="$HOME/.codex/skills" ;;
+  *)            SKILLS_HOME="$HOME/.claude/skills" ;;
+esac
+ADHD_DIR="$SKILLS_HOME/i-have-adhd"
+ADHD_INSTALL_CMD="tmp=\"\$(mktemp -d)\" && git clone --depth 1 $ADHD_REPO \"\$tmp/i-have-adhd\" && cp -R \"\$tmp/i-have-adhd/skills/i-have-adhd\" \"$SKILLS_HOME/\" && rm -rf \"\$tmp\""
+
+install_adhd() {
+  have git || { warn "git nao encontrado: instale i-have-adhd manualmente ($ADHD_INSTALL_CMD)."; return 1; }
+  tmp="$(mktemp -d)" || { warn "nao foi possivel criar diretorio temporario para i-have-adhd."; return 1; }
+  if git clone --depth 1 "$ADHD_REPO" "$tmp/i-have-adhd" >/dev/null 2>&1 \
+     && [ -d "$tmp/i-have-adhd/skills/i-have-adhd" ]; then
+    mkdir -p "$SKILLS_HOME"
+    cp -R "$tmp/i-have-adhd/skills/i-have-adhd" "$SKILLS_HOME/" \
+      && say "  [ok] i-have-adhd instalada em $ADHD_DIR"
+  else
+    warn "clone de i-have-adhd falhou; instale manualmente ($ADHD_INSTALL_CMD)."
+  fi
+  rm -rf "$tmp"
+}
+
 omo_installed() {
   [ -d "$OPENCODE_CFG/oh-my-opencode-slim" ] && return 0
   [ -d "$OPENCODE_CFG/plugin/oh-my-opencode-slim" ] && return 0
@@ -80,19 +104,21 @@ omo_installed() {
   return 1
 }
 
-need_uv=0; need_opencode=0; need_omo=0
+need_uv=0; need_opencode=0; need_omo=0; need_adhd=0
 have uv && have uvx || need_uv=1
 have opencode || need_opencode=1
 omo_installed || need_omo=1
+[ -f "$ADHD_DIR/SKILL.md" ] || need_adhd=1
 
 say "Dependencias:"
 [ "$need_uv" -eq 0 ]       && say "  [ok]        uv + uvx"        || say "  [faltando]  uv/uvx      -> $UV_INSTALL_CMD"
 [ "$need_opencode" -eq 0 ] && say "  [ok]        opencode"        || say "  [faltando]  opencode    -> $OPENCODE_INSTALL_CMD"
 [ "$need_omo" -eq 0 ]      && say "  [ok]        oh-my-opencode-slim" || say "  [faltando]  oh-my-opencode-slim -> $OMO_INSTALL_CMD"
+[ "$need_adhd" -eq 0 ]     && say "  [ok]        i-have-adhd"     || say "  [faltando]  i-have-adhd -> $ADHD_INSTALL_CMD"
 say "  [info]      code-review-graph roda via uvx, sem instalacao dedicada:"
 say "              uvx --from code-review-graph code-review-graph status"
 
-if [ $((need_uv + need_opencode + need_omo)) -eq 0 ]; then
+if [ $((need_uv + need_opencode + need_omo + need_adhd)) -eq 0 ]; then
   say "Dependencias: tudo presente."
 elif [ "$INSTALL_MISSING" -eq 0 ]; then
   say "Nada foi instalado. Rode os comandos acima ou repita com --install-missing."
@@ -101,6 +127,7 @@ elif [ "$DRY_RUN" -eq 1 ]; then
   [ "$need_uv" -eq 1 ]       && say "  [dry-run] rodaria: $UV_INSTALL_CMD"
   [ "$need_opencode" -eq 1 ] && say "  [dry-run] rodaria: $OPENCODE_INSTALL_CMD"
   [ "$need_omo" -eq 1 ]      && say "  [dry-run] rodaria: $OMO_INSTALL_CMD"
+  [ "$need_adhd" -eq 1 ]     && say "  [dry-run] rodaria: $ADHD_INSTALL_CMD"
 else
   # Instala somente o que esta faltando. Nunca reinstala o que ja existe.
   if [ "$need_uv" -eq 1 ]; then
@@ -130,6 +157,10 @@ else
       npx -y oh-my-opencode-slim@latest install || warn "instalacao do oh-my-opencode-slim falhou."
     fi
   fi
+  if [ "$need_adhd" -eq 1 ]; then
+    say "Instalando i-have-adhd (git clone --depth 1 em diretorio temporario)..."
+    install_adhd
+  fi
 
   # Validacao pos-instalacao: os comandos precisam responder de fato.
   say "Validando dependencias apos a instalacao:"
@@ -137,6 +168,7 @@ else
   if have uv && have uvx; then say "  [ok] $(uv --version 2>/dev/null || echo uv) / uvx"; else fail="$fail uv/uvx"; fi
   if have opencode; then say "  [ok] opencode $(opencode --version 2>/dev/null || true)"; else fail="$fail opencode"; fi
   if omo_installed; then say "  [ok] oh-my-opencode-slim"; else fail="$fail oh-my-opencode-slim"; fi
+  if [ -f "$ADHD_DIR/SKILL.md" ]; then say "  [ok] i-have-adhd"; else fail="$fail i-have-adhd"; fi
   if have uvx && uvx --from code-review-graph code-review-graph --help >/dev/null 2>&1; then
     say "  [ok] code-review-graph via uvx"
   else
@@ -151,7 +183,8 @@ fi
 # 3. Kit de origem -------------------------------------------------------------
 [ -n "$KIT_SRC" ] || KIT_SRC="$SKILL_DIR/assets/agent-team"
 KIT_SRC="$(cd "$KIT_SRC" 2>/dev/null && pwd)" || die "kit nao encontrado em '$KIT_SRC'."
-for required in HARD_RULES.md ROUTING.md scripts/team.mjs scripts/bootstrap-crg.sh config/agents.json; do
+for required in HARD_RULES.md ROUTING.md scripts/team.mjs scripts/status.mjs scripts/bootstrap-crg.sh \
+                context/STATUS.md config/agents.json; do
   [ -f "$KIT_SRC/$required" ] || die "kit incompleto: falta $required em $KIT_SRC."
 done
 DEST="$ROOT/agent-team"
@@ -247,6 +280,9 @@ Pronto. Proximos passos:
   2. cd agent-team && node scripts/team.mjs doctor
   3. node scripts/team.mjs route "<tarefa>" --risk <baixo|medio|alto|critico>
   4. node scripts/team.mjs packet ../prompts/tarefa.md <arquivos> antes de delegar.
+  5. A cada troca de estado: node scripts/team.mjs update-status --lane <lane> --modelo <nome> \
+     --tarefa <resumo> --eta <estimativa> --estado <em andamento|teste|bloqueado|concluido>
+     e repita a linha na mensagem de andamento (a UI nativa nao e modificavel por skill).
 
 Lembretes de politica: um unico dono por rodada; cloud so com autorizacao do projeto;
 lanes paralelas em worktrees separados; toda troca de dono deixa handoff no ledger;

@@ -224,11 +224,23 @@ function usage() {
   node scripts/team.mjs packet <arquivo-da-tarefa> [arquivos-de-contexto...]
   node scripts/team.mjs doctor
 
+Status das lanes (protocolo de andamento):
+  node scripts/team.mjs status-line --lane <lane> --modelo <nome> --tarefa <resumo> --eta <estimativa> --estado <em andamento|teste|bloqueado|concluido>
+  node scripts/team.mjs update-status --lane ... (mesmos campos; grava context/STATUS.md)
+  node scripts/status.mjs show
+
+A UI nativa do Codex/Claude nao e modificavel por skill: publique a linha do protocolo na
+mensagem de andamento e mantenha context/STATUS.md atualizado.
+
 --risk e obrigatorio em route: a politica nao tem risco padrao.`);
 }
 
 export function parseArgs(argv) {
-  const valueFlags = new Set(['--risk', '--capacity', '--deepseek-budget', '--owner', '--context', '--mode', '--worktree', '--reason']);
+  const valueFlags = new Set([
+    '--risk', '--capacity', '--deepseek-budget', '--owner', '--context', '--mode', '--worktree', '--reason',
+    // protocolo de status das lanes (scripts/status.mjs)
+    '--lane', '--modelo', '--tarefa', '--eta', '--estado',
+  ]);
   const positionals = [];
   const flags = {};
   for (let index = 0; index < argv.length; index += 1) {
@@ -370,11 +382,15 @@ function doctor() {
       'claude-lane: implementa em worktree proprio; nunca julga o proprio diff',
       'claude-juiz: revisa diff/testes/alternativas; nunca edita nem integra',
     ],
+    statusProtocol: 'TIME: <lane> | MODELO: <nome> | TAREFA: <resumo> | ETA: <estimativa> | ESTADO: <em andamento|teste|bloqueado|concluido>',
+    statusFile: 'context/STATUS.md (node scripts/team.mjs status-line|update-status)',
+    statusUiLimit: 'skill nao altera o rodape nativo da UI do Codex/Claude; o canal oficial e a mensagem de andamento + context/STATUS.md',
     rules: [
       'route exige --risk explicito',
       'um unico dono por rodada em context/OWNER.md; troca exige handoff no ledger',
       'risco critico exige segunda revisao independente do autor',
       'todo codigo de agente exige testes antes de merge',
+      'cada lane publica a linha de status a cada troca de estado e registra em context/STATUS.md',
     ],
   }, null, 2));
 }
@@ -401,6 +417,14 @@ async function main(argv) {
   if (command === 'unload') return unload(rest[0]);
   if (command === 'chat') return chat(rest[0], rest[1]);
   if (command === 'packet') return packet(rest[0], rest.slice(1));
+  if (command === 'status-line') {
+    const { printStatusLine } = await import('./status.mjs');
+    return printStatusLine(flags);
+  }
+  if (command === 'update-status') {
+    const { setStatus } = await import('./status.mjs');
+    return setStatus(flags);
+  }
   if (command === 'doctor') return doctor();
   throw new Error(`Comando desconhecido: ${command}`);
 }
