@@ -17,6 +17,20 @@ set -euo pipefail
 # serve` para o MCP; a inconsistencia esta apenas nos hooks.
 #
 # Sem esta correcao, todo projeto novo nasce com o mesmo defeito.
+#
+# COMO TESTAR ESTE SCRIPT -- leia antes de rodar para validar alguma mudanca.
+#
+# Ele escreve em ~/.codex/hooks.json e em ~/.config/opencode/plugins/, que sao
+# configuracao da maquina, nao do repositorio. Rodar o teste com o HOME real
+# corrompe a config de quem estiver usando Codex ou OpenCode naquele momento --
+# ja aconteceu. Isole sempre:
+#
+#     env HOME=/caminho/para/home-falso UV_CACHE_DIR="$HOME/.cache/uv" \
+#         bash agent-team/scripts/bootstrap-crg.sh
+#
+# O instalador resolve os dois caminhos via `Path.home()`, que respeita $HOME,
+# entao um HOME falso isola de fato. Crie nele `.codex/` e `.config/opencode/`
+# antes. Rode duas vezes: o defeito de duplicacao so aparece na segunda.
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   echo "Erro: execute este script dentro de um repositorio Git." >&2
