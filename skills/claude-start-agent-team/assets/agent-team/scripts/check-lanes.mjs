@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+// Verifica se cada modelo referenciado pelo preset ativo do enxame RESPONDE.
+//
+// Por que isto existe: o ROUTING.md ja prescrevia "Explorer -> Qwen 35B", esta
+// no git e em toda copia do kit -- e mesmo assim quatro dos seis agentes do OMO
+// apontaram para `glm-5.2-highspeed` durante fases inteiras. Esse modelo nao
+// estava no plano da conta, entao cada chamada devolvia erro de API e o enxame
+// caia calado para as duas lanes que sobravam.
+//
+// Documento nao impede esse bug: ninguem le o ROUTING.md antes de cada rodada, e
+// a falha nao aparece na tela de quem esta trabalhando. So uma verificacao que
+// EXECUTA pega isso. E o mesmo formato do bootstrap-crg.sh: instala, verifica,
+// avisa alto.
+//
+// Uso:  node agent-team/scripts/check-lanes.mjs
+// Saida: 0 se todos os modelos do preset respondem; 1 se algum falhar.
+
+import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+const HOME = homedir()
+const PRESETS = join(HOME, '.config/opencode/oh-my-opencode-slim.json')
+const AUTH = join(HOME, '.local/share/opencode/auth.json')
+const TIMEOUT_MS = 45_000
+
+// Endpoint por provider. Chave = prefixo do modelo em `provider/modelo`.
+const PROVIDERS = {
+  lmstudio: {
+    url: 'http://127.0.0.1:1234/v1/chat/completions',
+    key: () => 'lm-studio', // LM Studio ignora, mas o header precisa existir
+    dica: 'LM Studio nao esta rodando em 127.0.0.1:1234, ou o modelo nao foi baixado.',
+  },
+  'zai-coding-plan': {
+    url: 'https://api.z.ai/api/coding/paas/v4/chat/completions',
+    key: () => credencial('zai-coding-plan') || process.env.ZAI_API_KEY,
+    dica: 'Credencial ausente, ou o modelo nao esta incluido no plano da conta.',
+  },
+}
+
+function lerJson(caminho) {
+  try {
+    return JSON.parse(readFileSync(caminho, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+function credencial(providerId) {
+  const auth = lerJson(AUTH)
+  const entrada = auth?.[providerId]
+  return typeof entrada?.key === 'string' ? entrada.key : null
+}
+
+// Devolve [{ agente, provider, modelo }] a partir do preset ativo.
+function lanesDoPresetAtivo() {
+  const cfg = lerJson(PRESETS)
+  if (!cfg) throw new Error(`nao consegui ler ${PRESETS}`)
+  const nome = cfg.preset
+  const preset = cfg.presets?.[nome]
+  if (!preset) throw new Error(`preset ativo "${nome}" nao existe em presets`)
+
+  const lanes = []
+  for (const [agente, conf] of Object.entries(preset)) {
+    const ref = conf?.model
+    if (typeof ref !== 'string' || !ref.includes('/')) continue
+    const corte = ref.indexOf('/')
+    lanes.push({ agente, provider: ref.slice(0, corte), modelo: ref.slice(corte + 1), ref })
+  }
+  return { nome, lanes }
+}
+
+async function testar({ provider, modelo }) {
+  const p = PROVIDERS[provider]
+  if (!p) return { ok: false, motivo: `provider "${provider}" desconhecido por este check` }
+
+  const chave = p.key()
+  if (!chave) return { ok: false, motivo: 'sem credencial configurada', dica: p.dica }
+
+  const ctrl = new AbortController()
+  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  try {
+    const r = await fetch(p.url, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${chave}` },
+      // Prompt minimo: so queremos saber se o modelo aceita a chamada.
+      body: JSON.stringify({ model: modelo, messages: [{ role: 'user', content: 'oi' }], max_tokens: 1 }),
+    })
+    const corpo = await r.json().catch(() => null)
+    if (corpo?.error) {
+      const msg = corpo.error.message || JSON.stringify(corpo.error)
+      return { ok: false, motivo: msg.slice(0, 120), dica: p.dica }
+    }
+    if (!r.ok) return { ok: false, motivo: `HTTP ${r.status}`, dica: p.dica }
+    return { ok: true }
+  } catch (e) {
+    const motivo = e.name === 'AbortError' ? `sem resposta em ${TIMEOUT_MS / 1000}s` : String(e.message || e)
+    return { ok: false, motivo, dica: p.dica }
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+const { nome, lanes } = lanesDoPresetAtivo()
+console.log(`Preset ativo: ${nome}  (${lanes.length} lanes)\n`)
+
+// Modelos repetidos entre agentes sao testados uma vez so.
+const unicos = [...new Set(lanes.map((l) => l.ref))]
+const porRef = (ref) => lanes.find((x) => x.ref === ref)
+
+// Local e testado EM FILA, de proposito.
+//
+// Se os modelos ja estiverem residentes (`lms load`), o LM Studio atende varios
+// em paralelo sem problema -- medido: tres modelos, tres pedidos simultaneos,
+// zero erro. Mas quando eles sobem sob demanda (JIT), a configuracao padrao
+// mantem um unico modelo carregado por vez (unloadPreviousJITModelOnLoad), e
+// pedidos simultaneos para modelos diferentes se despejam e devolvem HTTP 500.
+//
+// Este check precisa dar o mesmo veredito em qualquer maquina, inclusive numa
+// que nao tenha nada pre-carregado. Em fila custa alguns segundos a mais e
+// nunca produz falso "QUEBRADO" -- a versao paralela produziu dois.
+const locais = unicos.filter((r) => r.startsWith('lmstudio/'))
+const remotos = unicos.filter((r) => !r.startsWith('lmstudio/'))
+
+const veredito = new Map()
+for (const [ref, v] of await Promise.all(remotos.map(async (r) => [r, await testar(porRef(r))]))) {
+  veredito.set(ref, v)
+}
+for (const ref of locais) {
+  veredito.set(ref, await testar(porRef(ref)))
+}
+
+let quebrados = 0
+for (const l of lanes) {
+  const v = veredito.get(l.ref)
+  if (v.ok) {
+    console.log(`  ok        ${l.agente.padEnd(13)} ${l.ref}`)
+  } else {
+    quebrados++
+    console.log(`  QUEBRADO  ${l.agente.padEnd(13)} ${l.ref}`)
+    console.log(`            -> ${v.motivo}`)
+    if (v.dica) console.log(`            -> ${v.dica}`)
+  }
+}
+
+if (quebrados > 0) {
+  console.log(`\n${quebrados} lane(s) do enxame nao respondem.`)
+  console.log('Enquanto isso durar, o orquestrador cai calado nas lanes que sobram')
+  console.log('e o roteamento do ROUTING.md nao acontece. Corrija o preset em:')
+  console.log(`  ${PRESETS}`)
+  process.exit(1)
+}
+
+console.log('\nTodas as lanes do preset respondem.')
