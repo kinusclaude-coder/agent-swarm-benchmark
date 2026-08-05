@@ -17,12 +17,32 @@ contexto por CRG, dono unico, ledger e criterios de aceite.
 ```
 
 Opcoes: `--owner codex|glm-omo|gpt-oss-local`, `--mode qualidade|preservacao|contingencia`,
-`--kit <caminho>` (ou `AGENT_TEAM_KIT_SRC`), `--no-crg`, `--no-tests`, `--dry-run`.
+`--kit <caminho>` (ou `AGENT_TEAM_KIT_SRC`), `--install-missing`, `--no-crg`, `--no-tests`, `--dry-run`.
 
 O script e idempotente: recusa diretorio sem Git, copia o kit apenas onde o arquivo nao existe,
 preserva `ledger.md`, `OWNER.md`, `spend.md` e `PROJECT.md` ja preenchidos, define o dono somente
 se `OWNER.md` estiver em aberto e registra o handoff no ledger. Comece com `--dry-run` quando o
 repo ja tiver `agent-team/`.
+
+## Dependencias
+
+O passo 2 detecta `uv`/`uvx`, `opencode` e `oh-my-opencode-slim`. **Sem `--install-missing` nada e
+instalado**: o script so imprime os comandos exatos do que falta.
+
+```bash
+curl --proto '=https' --tlsv1.2 -LsSf https://astral.sh/uv/install.sh | sh   # uv + uvx
+npm install -g opencode-ai                                                  # OpenCode
+npx -y oh-my-opencode-slim@latest install                                   # oh-my-opencode-slim
+```
+
+O code-review-graph nao tem instalacao dedicada: roda via
+`uvx --from code-review-graph code-review-graph <comando>`, entao basta `uv` presente.
+
+Com `--install-missing` o script instala **somente o que estiver faltando** (uv pelo instalador
+oficial da Astral com `--proto '=https' --tlsv1.2`, OpenCode via npm, OMO via npx), adiciona
+`~/.local/bin` ao `PATH` da sessao e revalida cada comando ao final; o que continuar ausente vira
+aviso e aparece no resumo. `--install-missing --dry-run` apenas lista os comandos que rodaria.
+Sem `npm`/`npx` o script avisa e nao tenta instalar Node por conta propria.
 
 Se `uvx` faltar, o CRG e pulado com aviso; instale `uv` e rode `agent-team/scripts/bootstrap-crg.sh`.
 Se `node` faltar, testes e dono ficam manuais.
