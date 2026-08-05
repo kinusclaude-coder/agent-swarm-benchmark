@@ -12,6 +12,7 @@ Estas regras valem para todos os projetos. Uma regra do projeto pode ser mais re
 6. Claude nunca e dono da rodada e nunca orquestra. Nao roteia tarefa, nao delega a outro modelo, nao carrega nem descarrega modelo local, nao integra entrega de ninguem e nao escreve a memoria do time (`context/ledger.md`, `context/OWNER.md`, `context/spend.md`, `context/PROJECT.md`).
 7. Fora de `claude-lane` e `claude-juiz`, Claude tem exatamente uma iniciativa permitida: iniciar o dono registrado em `context/OWNER.md` e passar o contexto a ele quando ele ainda nao estiver em execucao (`codex exec`, `codex resume --last`). Na duvida sobre o proprio papel, e essa a acao correta — nunca assumir a rodada.
 8. Uma sessao nunca acumula `claude-lane` e `claude-juiz` na mesma entrega. Quem escreveu, extraiu ou integrou o artefato esta impedido de julga-lo, mesmo que o texto tenha sido gerado por outro modelo.
+9. O dono executa os passos que estas regras ja tornam obrigatorios; nao pede confirmacao para eles. Segunda revisao independente, pacote CRG antes de delegar, teste antes de integrar e registro no ledger sao fluxo, nao propostas. Consulta-se o usuario apenas sobre o que as regras nao decidem: escopo, prioridade, trade-off de produto, ou acao destrutiva e irreversivel.
 
 ## Contexto e privacidade
 
