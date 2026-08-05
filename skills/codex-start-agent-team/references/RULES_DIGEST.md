@@ -6,7 +6,7 @@ Uma regra do projeto pode ser mais restritiva, nunca mais permissiva.
 
 ## Posse da rodada
 
-- Exatamente um dono por rodada em `context/OWNER.md`: `codex` | `glm-omo` | `gpt-oss-local`.
+- Exatamente um dono por rodada em `context/OWNER.md`: `codex` | `glm-omo` | `gpt-oss-local` | `claude`.
   Modos: `qualidade` | `preservacao` | `contingencia`.
 - Somente o dono integra a entrega. `claude-lane`, `claude-juiz`, GLM, DeepSeek e modelos
   locais executam subtarefas e nunca viram dono.
@@ -49,10 +49,13 @@ Uma regra do projeto pode ser mais restritiva, nunca mais permissiva.
   Saida: veredito, defeitos com arquivo/linha/cenario, testes ausentes, riscos (<=600 tokens).
 - Os dois modos nunca coexistem na mesma sessao para a mesma entrega. Extrair a saida de outro
   modelo e grava-la no repo conta como lane: essa sessao perde o direito de julgar o resultado.
-- Claude nunca orquestra: nao roteia, nao delega, nao carrega modelo local, nao integra e nao
-  escreve `ledger.md`, `OWNER.md`, `spend.md` nem `PROJECT.md`.
-- Unica iniciativa permitida fora dos dois modos: iniciar o dono registrado em `OWNER.md` e passar
-  o contexto a ele quando ele nao estiver em execucao (`codex exec`, `codex resume --last`).
+- Qualquer orquestrador registrado como dono — Codex, GLM/OMO ou Claude — roteia, delega, carrega
+  modelo local, integra e escreve `ledger.md`, `OWNER.md`, `spend.md` e `PROJECT.md`.
+- A independencia vem da regra 8, nao da identidade do orquestrador: quem escreveu ou integrou nao
+  julga, seja qual for o modelo.
+- Na duvida sobre o proprio papel, leia `OWNER.md`. Se o dono e outro e nao esta em execucao,
+  inicie-o e passe o contexto (`codex exec`, `codex resume --last`). So assuma a rodada com handoff
+  registrado no ledger.
 
 ## Qualidade e evidencia
 

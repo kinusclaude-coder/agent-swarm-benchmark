@@ -50,7 +50,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-case "$OWNER" in codex|glm-omo|gpt-oss-local) ;; *) echo "Erro: owner invalido: $OWNER" >&2; exit 2 ;; esac
+case "$OWNER" in codex|glm-omo|gpt-oss-local|claude) ;; *) echo "Erro: owner invalido: $OWNER" >&2; exit 2 ;; esac
 case "$MODE" in qualidade|preservacao|contingencia) ;; *) echo "Erro: mode invalido: $MODE" >&2; exit 2 ;; esac
 
 say()  { printf '%s\n' "$*"; }

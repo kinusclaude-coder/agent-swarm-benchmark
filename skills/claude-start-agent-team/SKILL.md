@@ -21,7 +21,7 @@ contexto por CRG, dono unico, ledger e criterios de aceite. Nesta skill, Claude 
 ~/.claude/skills/start-agent-team/scripts/start_agent_team.sh <caminho-do-repo>
 ```
 
-Opcoes: `--owner codex|glm-omo|gpt-oss-local`, `--mode qualidade|preservacao|contingencia`,
+Opcoes: `--owner codex|glm-omo|gpt-oss-local|claude`, `--mode qualidade|preservacao|contingencia`,
 `--kit <caminho>` (ou `AGENT_TEAM_KIT_SRC`), `--install-missing`, `--no-crg`, `--no-tests`, `--dry-run`.
 
 O script e idempotente: recusa diretorio sem Git, copia o kit apenas onde o arquivo nao existe,
@@ -67,7 +67,7 @@ lista do que falta e so use `--install-missing` com aprovacao explicita.
 
 ## Regras que a skill preserva
 
-- **Posse**: um unico dono por rodada em `context/OWNER.md` (`codex` | `glm-omo` | `gpt-oss-local`);
+- **Posse**: um unico dono por rodada em `context/OWNER.md` (`codex` | `glm-omo` | `gpt-oss-local` | `claude`);
   so o dono integra a entrega; troca exige handoff no ledger via
   `node scripts/team.mjs owner set <dono> --mode <modo> --worktree <caminho> --reason "<motivo>"`.
   Claude, GLM, DeepSeek e modelos locais executam subtarefas e nunca viram donos.
@@ -82,12 +82,13 @@ lista do que falta e so use `--install-missing` com aprovacao explicita.
   (arquivo/linha/cenario), testes ausentes e riscos em ate 600 tokens. Nenhuma lane comeca sem
   pacote CRG, criterios de aceite e dono definidos. Os dois modos nunca coexistem na mesma sessao
   para a mesma entrega: extrair a saida de outro modelo e grava-la no repo ja conta como lane.
-- **Claude nunca orquestra**: nao roteia tarefa, nao delega a outro modelo, nao carrega nem
-  descarrega modelo local, nao integra entrega de ninguem e nao escreve `ledger.md`, `OWNER.md`,
-  `spend.md` nem `PROJECT.md`. Rodar o `start_agent_team.sh` e preparar o repositorio, nao virar
-  dono. Fora dos dois modos existe **uma** iniciativa permitida: iniciar o dono registrado em
-  `OWNER.md` e passar o contexto a ele quando ele nao estiver em execucao (`codex exec`,
-  `codex resume --last`). Na duvida sobre o proprio papel, e essa a acao correta.
+- **Quem orquestra e quem esta em `OWNER.md`**, seja Codex, GLM/OMO ou Claude: roteia tarefa,
+  delega, carrega modelo local, integra entrega e escreve `ledger.md`, `OWNER.md`, `spend.md` e
+  `PROJECT.md`. Rodar o `start_agent_team.sh` e preparar o repositorio, nao virar dono. A
+  independencia vem da regra 8 — quem escreveu ou integrou nao julga —, nao da identidade do
+  orquestrador. Na duvida sobre o proprio papel, leia `OWNER.md`: se o dono e outro e nao esta em
+  execucao, inicie-o e passe o contexto (`codex exec`, `codex resume --last`); so assuma a rodada
+  com handoff registrado no ledger.
 - **Qualidade**: testes proporcionais ao risco sempre; teste vermelho encerra a subtarefa como
   incompleta; pagamento, auth, seguranca, migracao, concorrencia e producao exigem segunda revisao
   independente do autor. Inventar API, tabela, endpoint ou contrato e falha.
