@@ -1,0 +1,28 @@
+#!/bin/sh
+# Atualiza o grafo do code-review-graph depois que o commit existe.
+#
+# Instalado em .githooks/ por agent-team/scripts/bootstrap-crg.sh.
+#
+# Por que post-commit e nao pre-commit: no pre-commit o commit ainda nao foi
+# criado, entao o grafo registraria o sha anterior e o portao de frescor
+# acusaria "stale" logo apos todo commit.
+#
+# Por que uvx: o binario code-review-graph nao fica no PATH. Chamada nua
+# (`code-review-graph ...`) falha silenciosamente.
+#
+# Nunca quebra o commit, mas grava o resultado em .git/crg-last-update para
+# que a falha seja observavel em vez de mascarada por `|| true`.
+
+git_dir=$(git rev-parse --git-dir 2>/dev/null) || exit 0
+stamp="$git_dir/crg-last-update"
+sha=$(git rev-parse HEAD 2>/dev/null)
+when=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+if uvx code-review-graph update --skip-flows --quiet >/dev/null 2>&1; then
+  printf 'sha=%s status=ok when=%s\n' "$sha" "$when" > "$stamp"
+else
+  printf 'sha=%s status=fail when=%s\n' "$sha" "$when" > "$stamp"
+  echo "[code-review-graph] update falhou. Detalhe: uvx code-review-graph update" >&2
+fi
+
+exit 0
