@@ -1,18 +1,156 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! git rev-parse --show-toplevel >/dev/null 2>&1; then
+# Bootstrap do code-review-graph (CRG) para este repositorio.
+#
+# Alem de instalar o CRG, este script corrige um defeito do proprio pacote
+# `code-review-graph`: ele grava todos os hooks com chamada nua ao binario,
+#
+#     if command -v code-review-graph >/dev/null 2>&1; then
+#         code-review-graph update || true
+#     fi
+#
+# mas o binario nao fica no PATH -- so existe via `uvx`. A guarda `command -v`
+# e sempre falsa, entao o bloco inteiro e pulado, e o `|| true` esconde o resto.
+# Resultado observado em producao: o grafo envelhece em silencio por uma fase
+# inteira e ninguem percebe. O proprio pacote ja usa `uvx code-review-graph
+# serve` para o MCP; a inconsistencia esta apenas nos hooks.
+#
+# Sem esta correcao, todo projeto novo nasce com o mesmo defeito.
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   echo "Erro: execute este script dentro de um repositorio Git." >&2
   exit 1
-fi
+}
 
 if ! command -v uvx >/dev/null 2>&1; then
   echo "Erro: uvx nao foi encontrado. Instale uv antes de continuar." >&2
   exit 1
 fi
 
+crg() { uvx --from code-review-graph code-review-graph "$@"; }
+
+# --- 1. Instalacao padrao do CRG ---------------------------------------------
+
 echo "Configurando code-review-graph para Codex e OpenCode neste repositorio..."
-uvx --from code-review-graph code-review-graph install --platform codex
-uvx --from code-review-graph code-review-graph install --platform opencode
-uvx --from code-review-graph code-review-graph build
-uvx --from code-review-graph code-review-graph status
+crg install --platform codex
+crg install --platform opencode
+crg build
+
+# --- 2. Correcao das chamadas nuas -------------------------------------------
+# Idempotente: o grupo opcional `(uvx )?` absorve um prefixo ja existente, entao
+# rodar o bootstrap duas vezes nao gera `uvx uvx`.
+
+fix_bare_calls() {
+  local path="$1" label="$2" tmp
+  [ -f "$path" ] || return 0
+  grep -q 'code-review-graph' "$path" 2>/dev/null || return 0
+
+  # O delimitador do `s` NAO pode ser `|`: as alternativas do grupo
+  # (update|status|...) fechariam o comando cedo, o sed falharia, e a correcao
+  # nao aconteceria. Usamos `#`.
+  tmp="$path.crg-tmp.$$"
+  if ! sed -E \
+      -e 's#command -v code-review-graph#command -v uvx#g' \
+      -e 's#(uvx )?code-review-graph (update|status|detect-changes)#uvx code-review-graph \2#g' \
+      "$path" > "$tmp"; then
+    rm -f "$tmp"
+    echo "  ERRO: nao consegui reescrever $label. Corrija a mao:" >&2
+    echo "        troque 'code-review-graph <cmd>' por 'uvx code-review-graph <cmd>'." >&2
+    return 1
+  fi
+
+  if cmp -s "$path" "$tmp"; then
+    rm -f "$tmp"
+    echo "  ja correto: $label"
+  else
+    cp "$path" "$path.pre-uvx-fix"
+    cat "$tmp" > "$path"
+    rm -f "$tmp"
+    echo "  corrigido: $label (backup em $(basename "$path").pre-uvx-fix)"
+  fi
+}
+
+echo "Corrigindo chamadas nuas gravadas pelo instalador..."
+fix_bare_calls "$HOME/.codex/hooks.json"                        "~/.codex/hooks.json"
+fix_bare_calls "$HOME/.config/opencode/plugins/crg-plugin.ts"   "plugin global do opencode"
+fix_bare_calls "$ROOT/.opencode/plugins/crg-plugin.ts"          "plugin do opencode no projeto"
+
+# --- 3. Hooks git versionados ------------------------------------------------
+# .git/hooks nunca sai em clone. .githooks e diretorio comum, entra no git e
+# viaja junto -- por isso os hooks do time moram la.
+
+install_githooks() {
+  local src="$ROOT/agent-team/githooks" f
+  [ -d "$src" ] || { echo "  aviso: agent-team/githooks ausente, hooks nao instalados"; return 0; }
+  mkdir -p "$ROOT/.githooks"
+  for f in post-commit pre-commit; do
+    [ -f "$src/$f" ] || continue
+    if [ -f "$ROOT/.githooks/$f" ]; then
+      echo "  preservado: .githooks/$f (ja existia)"
+    else
+      cp "$src/$f" "$ROOT/.githooks/$f"
+      chmod +x "$ROOT/.githooks/$f"
+      echo "  instalado: .githooks/$f"
+    fi
+  done
+}
+
+# core.hooksPath SUBSTITUI o diretorio de hooks inteiro: tudo que estiver em
+# .git/hooks para de rodar, sem aviso. Por isso so ativamos quando nao ha hook
+# de terceiro em jogo.
+set_hooks_path() {
+  local current others="" h base
+  current="$(git -C "$ROOT" config core.hooksPath 2>/dev/null || true)"
+
+  if [ "$current" = ".githooks" ]; then
+    echo "  core.hooksPath ja aponta para .githooks"
+    return 0
+  fi
+  if [ -n "$current" ]; then
+    echo "  AVISO: core.hooksPath ja aponta para '$current'; nao alterado." >&2
+    echo "         Integre .githooks/post-commit nesse gerenciador manualmente." >&2
+    return 0
+  fi
+
+  if [ -d "$ROOT/.git/hooks" ]; then
+    for h in "$ROOT"/.git/hooks/*; do
+      [ -f "$h" ] || continue
+      base="$(basename "$h")"
+      case "$base" in *.sample|*.bak|*.pre-uvx-fix|*.morto-backup) continue ;; esac
+      # Hook do proprio CRG: sera substituido pelo nosso, nao conta como terceiro.
+      grep -q 'code-review-graph' "$h" 2>/dev/null && continue
+      others="$others $base"
+    done
+  fi
+
+  if [ -d "$ROOT/.husky" ] || [ -n "$others" ]; then
+    echo "  AVISO: hooks de terceiro presentes ($(echo "${others:-.husky}" | xargs))." >&2
+    echo "         core.hooksPath NAO foi ativado para nao desliga-los." >&2
+    echo "         Integre .githooks/post-commit no gerenciador existente." >&2
+    return 0
+  fi
+
+  git -C "$ROOT" config core.hooksPath .githooks
+  echo "  core.hooksPath = .githooks"
+
+  # O pre-commit morto do CRG fica inerte com o hooksPath novo; aposenta para
+  # nao confundir quem for depurar depois.
+  if [ -f "$ROOT/.git/hooks/pre-commit" ] \
+     && grep -q 'code-review-graph' "$ROOT/.git/hooks/pre-commit" 2>/dev/null; then
+    mv "$ROOT/.git/hooks/pre-commit" "$ROOT/.git/hooks/pre-commit.morto-backup"
+    echo "  aposentado: .git/hooks/pre-commit -> pre-commit.morto-backup"
+  fi
+}
+
+echo "Instalando hooks versionados..."
+install_githooks
+set_hooks_path
+
+# --- 4. Estado final ---------------------------------------------------------
+
+echo
+crg status
+echo
+echo "Portao de frescor: compare 'Built at commit' acima com \`git rev-parse HEAD\`."
+echo "Depois de cada commit, .git/crg-last-update registra sha e status do update."

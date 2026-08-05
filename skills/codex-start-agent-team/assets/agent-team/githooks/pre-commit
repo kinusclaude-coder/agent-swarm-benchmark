@@ -1,0 +1,22 @@
+#!/bin/sh
+# ESCUDO INTENCIONAL -- nao remova sem ler isto.
+#
+# Este arquivo existe de proposito e nao faz nada.
+#
+# Com `core.hooksPath = .githooks`, o comando `git rev-parse --git-path hooks`
+# passa a responder `.githooks`. O instalador do code-review-graph usa
+# exatamente esse comando para decidir onde gravar o pre-commit dele. Sem este
+# arquivo, ele gravaria em `.githooks/pre-commit` a versao com chamada nua:
+#
+#     if command -v code-review-graph >/dev/null 2>&1; then ...
+#
+# Essa chamada nunca roda (o binario nao fica no PATH, so via uvx) e, por estar
+# em diretorio versionado, seria commitada e propagada para todo clone.
+#
+# O instalador pula o arquivo quando encontra o marcador abaixo. Mantenha a
+# linha seguinte literal:
+# code-review-graph detect-changes
+#
+# A atualizacao real do grafo acontece em .githooks/post-commit, que usa uvx.
+
+exit 0
