@@ -47,6 +47,12 @@ Uma regra do projeto pode ser mais restritiva, nunca mais permissiva.
 - `claude-juiz`: revisao independente apos a primeira evidencia objetiva; nao edita, nao integra,
   nao revisa diff que a propria sessao produziu. Contrato: `templates/CLAUDE_JUDGE.md`.
   Saida: veredito, defeitos com arquivo/linha/cenario, testes ausentes, riscos (<=600 tokens).
+- Os dois modos nunca coexistem na mesma sessao para a mesma entrega. Extrair a saida de outro
+  modelo e grava-la no repo conta como lane: essa sessao perde o direito de julgar o resultado.
+- Claude nunca orquestra: nao roteia, nao delega, nao carrega modelo local, nao integra e nao
+  escreve `ledger.md`, `OWNER.md`, `spend.md` nem `PROJECT.md`.
+- Unica iniciativa permitida fora dos dois modos: iniciar o dono registrado em `OWNER.md` e passar
+  o contexto a ele quando ele nao estiver em execucao (`codex exec`, `codex resume --last`).
 
 ## Qualidade e evidencia
 

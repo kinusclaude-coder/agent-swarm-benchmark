@@ -80,7 +80,14 @@ lista do que falta e so use `--install-missing` com aprovacao explicita.
   ate 800 tokens; `claude-juiz` entra apos a primeira evidencia objetiva, nao edita, nao integra,
   nao revisa diff que a propria sessao produziu, e responde com veredito, defeitos
   (arquivo/linha/cenario), testes ausentes e riscos em ate 600 tokens. Nenhuma lane comeca sem
-  pacote CRG, criterios de aceite e dono definidos.
+  pacote CRG, criterios de aceite e dono definidos. Os dois modos nunca coexistem na mesma sessao
+  para a mesma entrega: extrair a saida de outro modelo e grava-la no repo ja conta como lane.
+- **Claude nunca orquestra**: nao roteia tarefa, nao delega a outro modelo, nao carrega nem
+  descarrega modelo local, nao integra entrega de ninguem e nao escreve `ledger.md`, `OWNER.md`,
+  `spend.md` nem `PROJECT.md`. Rodar o `start_agent_team.sh` e preparar o repositorio, nao virar
+  dono. Fora dos dois modos existe **uma** iniciativa permitida: iniciar o dono registrado em
+  `OWNER.md` e passar o contexto a ele quando ele nao estiver em execucao (`codex exec`,
+  `codex resume --last`). Na duvida sobre o proprio papel, e essa a acao correta.
 - **Qualidade**: testes proporcionais ao risco sempre; teste vermelho encerra a subtarefa como
   incompleta; pagamento, auth, seguranca, migracao, concorrencia e producao exigem segunda revisao
   independente do autor. Inventar API, tabela, endpoint ou contrato e falha.

@@ -61,6 +61,9 @@ Se `node` faltar, testes e dono ficam manuais.
 
 - **Posse**: um unico dono por rodada em `context/OWNER.md`; so o dono integra; troca exige handoff
   no ledger via `team.mjs owner set`. Lanes (Claude, GLM, DeepSeek, locais) nunca viram donas.
+  Se uma lane rotear, delegar, carregar modelo, integrar entrega ou escrever a memoria do time,
+  a rodada esta corrompida: retome a posse e valide ou desfaca o que ela gravou. Uma lane que so
+  tem duvida sobre o proprio papel deve iniciar o dono, nao assumir a rodada.
 - **Cloud**: envio para fora exige autorizacao do projeto; nunca `.env`, chaves, dados pessoais,
   dumps ou codigo fora do escopo; toda chamada vai para `context/spend.md`; DeepSeek para em US$5.
 - **Worktrees**: lanes paralelas em worktrees isolados; lane GLM e lane Claude nao compartilham
