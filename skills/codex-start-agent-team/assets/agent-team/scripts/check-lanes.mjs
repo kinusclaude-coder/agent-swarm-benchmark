@@ -31,6 +31,11 @@ const PROVIDERS = {
     key: () => 'lm-studio', // LM Studio ignora, mas o header precisa existir
     dica: 'LM Studio nao esta rodando em 127.0.0.1:1234, ou o modelo nao foi baixado.',
   },
+  deepseek: {
+    url: 'https://api.deepseek.com/chat/completions',
+    key: () => credencial('deepseek') || process.env.DEEPSEEK_API_KEY,
+    dica: 'DEEPSEEK_API_KEY ausente. Se mora no ~/.zshrc, script nao-interativo NAO a enxerga.',
+  },
   'zai-coding-plan': {
     url: 'https://api.z.ai/api/coding/paas/v4/chat/completions',
     key: () => credencial('zai-coding-plan') || process.env.ZAI_API_KEY,
@@ -126,7 +131,28 @@ async function testar({ provider, modelo }) {
   }
 }
 
+// Lanes cloud declaradas em config/agents.json e que NAO aparecem no preset do
+// opencode. Sem isto, uma lane declarada e sem credencial passa despercebida --
+// foi o que aconteceu com o DeepSeek: US$5 de credito parado, a chave so
+// legivel em shell interativo, e ninguem soube por um dia inteiro. O preset
+// cobre o enxame; o agents.json cobre o que o dono chama direto.
+function lanesDeclaradasForaDoPreset(jaNoPreset) {
+  const aqui = new URL(".", import.meta.url).pathname
+  const cfg = lerJson(join(aqui, "..", "config", "agents.json"))
+  const fora = []
+  for (const [apelido, a] of Object.entries(cfg?.cloudAgents ?? {})) {
+    if (!a?.model) continue
+    const provider = apelido === "glm" ? "zai-coding-plan" : apelido
+    if (!PROVIDERS[provider]) continue
+    const ref = provider + "/" + a.model
+    if (jaNoPreset.has(ref)) continue
+    fora.push({ agente: apelido + " (agents.json)", provider, modelo: a.model, ref })
+  }
+  return fora
+}
+
 const { nome, lanes } = lanesDoPresetAtivo()
+lanes.push(...lanesDeclaradasForaDoPreset(new Set(lanes.map((l) => l.ref))))
 console.log(`Preset ativo: ${nome}  (${lanes.length} lanes)\n`)
 
 // Modelos repetidos entre agentes sao testados uma vez so.
