@@ -16,30 +16,40 @@
       "contextLength": 65536,
       "reasoning": "medium",
       "role": "lider tecnico local: arquitetura, codigo critico, depuracao e revisao",
-      "parallel": 2,
-      "contextValidadoEm": "2026-08-05: 63.4GB, 30% RAM livre com os 3 residentes"
+      "parallel": 1,
+      "contextValidadoEm": "2026-08-05: 63.4GB, 30% RAM livre com os 3 residentes",
+      "engine": "gguf",
+      "parallelNota": "GGUF/llama.cpp DIVIDE o contexto pelos slots: parallel 2 deixaria 32768 uteis de 65536. Manter 1."
     },
     "qwen": {
       "model": "qwen/qwen3.6-35b-a3b",
       "contextLength": 32768,
-      "reasoning": "off",
+      "reasoning": "desligavel",
       "role": "trabalhador rapido: triagem, planos curtos, logs e tarefas simples",
       "parallel": 2,
-      "contextValidadoEm": "2026-08-05: 20.4GB"
+      "contextValidadoEm": "2026-08-05: 20.4GB",
+      "minOutputTokens": 2000,
+      "engine": "mlx",
+      "parallelNota": "MLX nao divide contexto por slot -- medido: modelo carregado com 8192 processou 36449 tokens.",
+      "reasoningNota": "O padrao vem ligado e custa ~1050 tokens antes da primeira palavra (11,4s -> 4,7s quando desligado). /no_think NAO funciona e chat_template_kwargs e ignorado. O lever real e o campo enableThinking em ~/.lmstudio/hub/models/<modelo>/model.yaml: defaultValue true -> false. Some se o modelo for reinstalado."
     },
     "coder": {
       "model": "qwen/qwen3-coder-30b",
       "contextLength": 32768,
       "role": "executor economico: boilerplate, refactors mecanicos e testes; sempre validar",
       "parallel": 2,
-      "contextValidadoEm": "2026-08-05: 17.2GB"
+      "contextValidadoEm": "2026-08-05: 17.2GB",
+      "engine": "mlx",
+      "parallelNota": "MLX. Diferente do 35b, recusa com erro explicito quando o prompt passa do contexto."
     },
     "next": {
       "model": "qwen/qwen3-coder-next",
       "contextLength": 16384,
       "role": "reparo alternativo depois de falhas repetidas de teste",
       "parallel": 2,
-      "contextValidadoEm": "nao testado nesta maquina"
+      "contextValidadoEm": "nao testado nesta maquina",
+      "engine": "mlx",
+      "parallelNota": "MLX. Nao testado nesta maquina."
     }
   },
   "cloudAgents": {

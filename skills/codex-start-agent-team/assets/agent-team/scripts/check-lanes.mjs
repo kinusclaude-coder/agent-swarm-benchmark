@@ -84,8 +84,22 @@ async function testar({ provider, modelo }) {
       method: 'POST',
       signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${chave}` },
-      // Prompt minimo: so queremos saber se o modelo aceita a chamada.
-      body: JSON.stringify({ model: modelo, messages: [{ role: 'user', content: 'oi' }], max_tokens: 1 }),
+      // O orcamento precisa ser folgado, e a resposta precisa ter CONTEUDO.
+      //
+      // Modelos de raciocinio (qwen3.6-35b-a3b, por exemplo) gastam centenas de
+      // tokens pensando antes de escrever a primeira palavra. Com max_tokens
+      // baixo eles devolvem `content: ""` e `finish_reason: "length"` -- sem
+      // erro nenhum. Medido: 199 tokens de raciocinio e conteudo vazio com
+      // max_tokens 200; so com 2000 a resposta aparece.
+      //
+      // Uma lane assim esta viva para quem so olha o status HTTP, e inutil para
+      // quem espera texto. Por isso conferimos o conteudo, nao so a ausencia
+      // de erro.
+      body: JSON.stringify({
+        model: modelo,
+        messages: [{ role: 'user', content: 'Responda apenas com a palavra OK.' }],
+        max_tokens: 2000,
+      }),
     })
     const corpo = await r.json().catch(() => null)
     if (corpo?.error) {
@@ -93,6 +107,16 @@ async function testar({ provider, modelo }) {
       return { ok: false, motivo: msg.slice(0, 120), dica: p.dica }
     }
     if (!r.ok) return { ok: false, motivo: `HTTP ${r.status}`, dica: p.dica }
+
+    const escolha = corpo?.choices?.[0]
+    const texto = (escolha?.message?.content ?? '').trim()
+    if (!texto) {
+      const raciocinio = corpo?.usage?.completion_tokens_details?.reasoning_tokens
+      const detalhe = raciocinio
+        ? `respondeu vazio; gastou ${raciocinio} tokens em raciocinio (finish=${escolha?.finish_reason})`
+        : `respondeu vazio (finish=${escolha?.finish_reason})`
+      return { ok: false, motivo: detalhe, dica: 'Modelo de raciocinio precisa de orcamento de tokens maior.' }
+    }
     return { ok: true }
   } catch (e) {
     const motivo = e.name === 'AbortError' ? `sem resposta em ${TIMEOUT_MS / 1000}s` : String(e.message || e)
