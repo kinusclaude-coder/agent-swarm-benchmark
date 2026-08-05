@@ -125,11 +125,36 @@ fix_bare_calls() {
   fi
 }
 
+# O plugin de opencode que o instalador escreve nao tem so "chamada nua": ele usa
+# `app.on(...)`, que nao existe na API de plugin do opencode, e escuta eventos
+# (`file.edited`, `session.created`) que tambem nao existem. Ele quebra no
+# carregamento com "app.on is not a function" e nenhuma linha dele jamais roda.
+# Trocar `code-review-graph` por `uvx code-review-graph` ali seria consertar
+# codigo morto -- o arquivo inteiro precisa ser substituido.
+substituir_plugin_opencode() {
+  local destino="$1" label="$2" modelo="$ROOT/agent-team/templates/crg-plugin.ts"
+  [ -f "$destino" ] || return 0
+  if [ ! -f "$modelo" ]; then
+    echo "  aviso: agent-team/templates/crg-plugin.ts ausente; $label nao corrigido" >&2
+    return 0
+  fi
+  # Detectamos pela AUSENCIA do nosso marcador, nao pela presenca do defeito:
+  # o template cita `app.on(` no proprio comentario, entao procurar por isso
+  # faria o bootstrap trocar o arquivo correto por ele mesmo toda vez.
+  if grep -q 'agent-team:crg-plugin-corrigido' "$destino" 2>/dev/null; then
+    echo "  ja correto: $label"
+    return 0
+  fi
+  cp "$destino" "$destino.quebrado"
+  cp "$modelo" "$destino"
+  echo "  substituido: $label (quebrado em $(basename "$destino").quebrado)"
+}
+
 run_fixes() {
-  echo "Corrigindo chamadas nuas gravadas pelo instalador..."
-  fix_bare_calls "$HOME/.codex/hooks.json"                        "~/.codex/hooks.json"
-  fix_bare_calls "$HOME/.config/opencode/plugins/crg-plugin.ts"   "plugin global do opencode"
-  fix_bare_calls "$ROOT/.opencode/plugins/crg-plugin.ts"          "plugin do opencode no projeto"
+  echo "Corrigindo o que o instalador deixou quebrado..."
+  fix_bare_calls "$HOME/.codex/hooks.json" "~/.codex/hooks.json"
+  substituir_plugin_opencode "$HOME/.config/opencode/plugins/crg-plugin.ts" "plugin global do opencode"
+  substituir_plugin_opencode "$ROOT/.opencode/plugins/crg-plugin.ts"        "plugin do opencode no projeto"
 }
 
 # O instalador do CRG so reconhece a propria entrada literal em

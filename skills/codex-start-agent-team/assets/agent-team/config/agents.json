@@ -13,25 +13,53 @@
   "localAgents": {
     "gpt": {
       "model": "openai/gpt-oss-120b",
-      "contextLength": 131072,
+      "contextLength": 65536,
       "reasoning": "medium",
-      "role": "lider tecnico local: arquitetura, codigo critico, depuracao e revisao"
+      "role": "revisor de escalada (nivel 2): entra quando o nivel 1 nao acha nada, ou direto em mudanca critica",
+      "parallel": 1,
+      "contextValidadoEm": "2026-08-05: 63.4GB, 30% RAM livre com os 3 residentes",
+      "engine": "gguf",
+      "parallelNota": "GGUF/llama.cpp DIVIDE o contexto pelos slots: parallel 2 deixaria 32768 uteis de 65536. Manter 1.",
+      "taxaDeteccao": "7/10 em defeito plantado conhecido (2026-08-05)"
+    },
+    "gpt20": {
+      "model": "openai/gpt-oss-20b",
+      "engine": "mlx",
+      "contextLength": 65536,
+      "parallel": 2,
+      "role": "revisor de primeira passada (nivel 1): sempre carregado, barato",
+      "taxaDeteccao": "3/10 no mesmo teste; efeito alto NAO ajuda -- gasta o orcamento inteiro em raciocinio e devolve vazio em ~metade das chamadas",
+      "contextValidadoEm": "2026-08-05: 12,1GB, deixa 60% de RAM livre com os tres locais"
     },
     "qwen": {
       "model": "qwen/qwen3.6-35b-a3b",
-      "contextLength": 8192,
-      "reasoning": "off",
-      "role": "trabalhador rapido: triagem, planos curtos, logs e tarefas simples"
+      "contextLength": 32768,
+      "reasoning": "desligavel",
+      "role": "trabalhador rapido: triagem, planos curtos, logs e tarefas simples",
+      "parallel": 2,
+      "contextValidadoEm": "2026-08-05: 20.4GB",
+      "minOutputTokens": 2000,
+      "engine": "mlx",
+      "parallelNota": "MLX nao divide contexto por slot -- medido: modelo carregado com 8192 processou 36449 tokens.",
+      "reasoningNota": "O padrao vem ligado e custa ~1050 tokens antes da primeira palavra (11,4s -> 4,7s quando desligado). /no_think NAO funciona e chat_template_kwargs e ignorado. O lever real e o campo enableThinking em ~/.lmstudio/hub/models/<modelo>/model.yaml: defaultValue true -> false. Some se o modelo for reinstalado."
     },
     "coder": {
       "model": "qwen/qwen3-coder-30b",
-      "contextLength": 8192,
-      "role": "executor economico: boilerplate, refactors mecanicos e testes; sempre validar"
+      "contextLength": 32768,
+      "role": "executor economico: boilerplate, refactors mecanicos e testes; sempre validar",
+      "parallel": 2,
+      "contextValidadoEm": "2026-08-05: 17.2GB",
+      "engine": "mlx",
+      "parallelNota": "MLX. Diferente do 35b, recusa com erro explicito quando o prompt passa do contexto."
     },
     "next": {
       "model": "qwen/qwen3-coder-next",
       "contextLength": 16384,
-      "role": "reparo alternativo depois de falhas repetidas de teste"
+      "role": "reparo alternativo depois de falhas repetidas de teste",
+      "parallel": 2,
+      "contextValidadoEm": "nao testado nesta maquina",
+      "engine": "mlx",
+      "parallelNota": "MLX. Nao testado nesta maquina."
     }
   },
   "cloudAgents": {
