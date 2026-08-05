@@ -131,6 +131,43 @@ for (const ref of locais) {
   veredito.set(ref, await testar(porRef(ref)))
 }
 
+// --- contexto realmente carregado vs declarado em config/agents.json ---------
+//
+// Nao basta a lane responder: ela precisa do contexto que o kit declara. O
+// `gpt` ja declarou 131072 em agents.json enquanto rodava com 8192 -- 16x de
+// diferenca, invisivel, porque nada comparava os dois numeros. E a config de
+// carga do LM Studio NAO sobrevive a um restart: sem esta checagem, tudo volta
+// para 8192 em silencio.
+async function contextosCarregados() {
+  try {
+    const r = await fetch('http://127.0.0.1:1234/api/v0/models', { signal: AbortSignal.timeout(8000) })
+    const j = await r.json()
+    return new Map(j.data.filter((m) => m.state === 'loaded').map((m) => [m.id, m.loaded_context_length]))
+  } catch {
+    return new Map()
+  }
+}
+
+function contextosDeclarados() {
+  const aqui = new URL('.', import.meta.url).pathname
+  const cfg = lerJson(join(aqui, '..', 'config', 'agents.json'))
+  const mapa = new Map()
+  for (const a of Object.values(cfg?.localAgents ?? {})) {
+    if (a?.model && Number.isFinite(a.contextLength)) mapa.set(a.model, a.contextLength)
+  }
+  return mapa
+}
+
+const carregado = await contextosCarregados()
+const declarado = contextosDeclarados()
+const curtos = []
+for (const l of lanes) {
+  if (l.provider !== 'lmstudio') continue
+  const esperado = declarado.get(l.modelo)
+  const real = carregado.get(l.modelo)
+  if (esperado && real && real < esperado) curtos.push({ ...l, esperado, real })
+}
+
 let quebrados = 0
 for (const l of lanes) {
   const v = veredito.get(l.ref)
@@ -144,6 +181,17 @@ for (const l of lanes) {
   }
 }
 
+if (curtos.length > 0) {
+  console.log('\nContexto abaixo do declarado em config/agents.json:')
+  for (const c of curtos) {
+    console.log(`  ${c.agente.padEnd(13)} ${c.modelo}`)
+    console.log(`                carregado ${c.real}, declarado ${c.esperado}`)
+  }
+  console.log('\nA config de carga do LM Studio nao sobrevive a restart -- provavelmente')
+  console.log('foi isso. Reaplique com:')
+  console.log('  node agent-team/scripts/carregar-modelos-locais.mjs')
+}
+
 if (quebrados > 0) {
   console.log(`\n${quebrados} lane(s) do enxame nao respondem.`)
   console.log('Enquanto isso durar, o orquestrador cai calado nas lanes que sobram')
@@ -152,4 +200,6 @@ if (quebrados > 0) {
   process.exit(1)
 }
 
-console.log('\nTodas as lanes do preset respondem.')
+if (curtos.length > 0) process.exit(1)
+
+console.log('\nTodas as lanes respondem, com o contexto declarado.')
