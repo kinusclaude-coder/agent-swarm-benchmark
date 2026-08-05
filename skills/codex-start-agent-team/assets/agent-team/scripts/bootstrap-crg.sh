@@ -32,24 +32,57 @@ set -euo pipefail
 # entao um HOME falso isola de fato. Crie nele `.codex/` e `.config/opencode/`
 # antes. Rode duas vezes: o defeito de duplicacao so aparece na segunda.
 
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
-  echo "Erro: execute este script dentro de um repositorio Git." >&2
-  exit 1
-}
-
-if ! command -v uvx >/dev/null 2>&1; then
-  echo "Erro: uvx nao foi encontrado. Instale uv antes de continuar." >&2
-  exit 1
-fi
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 
 crg() { uvx --from code-review-graph code-review-graph "$@"; }
 
+# Onde o Git guarda os hooks NATIVOS deste repositorio.
+#
+# Duas armadilhas, ambas ja tendo causado bug:
+#
+# 1. Nao suponha `$root/.git/hooks`: em worktree, `.git` e um ARQUIVO apontando
+#    para o gitdir, entao esse caminho nao existe e a deteccao conclui que nao ha
+#    hook nenhum -- desligando hooks de terceiro em silencio ao ativar o
+#    core.hooksPath. O kit roda as lanes em worktree, entao esse e o caso comum.
+#
+# 2. Nao use `--git-path hooks`: ele RESPEITA o core.hooksPath. Depois que o
+#    ativamos, passa a responder `.githooks`, e quem for aposentar o pre-commit
+#    morto do CRG acaba movendo o nosso proprio escudo. `--git-common-dir` ignora
+#    a config e aponta para o gitdir compartilhado, que e o que queremos.
+hooks_dir() {
+  local root="$1" d
+  d="$(git -C "$root" rev-parse --git-common-dir 2>/dev/null)" || return 1
+  case "$d" in
+    /*) printf '%s\n' "$d/hooks" ;;
+    *)  printf '%s\n' "$root/$d/hooks" ;;
+  esac
+}
+
+# Lista hooks que NAO sao nossos nem do CRG -- os que seriam desligados sem
+# aviso se ativassemos o core.hooksPath.
+foreign_hooks() {
+  local root="$1" dir h base out=""
+  dir="$(hooks_dir "$root")" || return 0
+  [ -d "$dir" ] || return 0
+  for h in "$dir"/*; do
+    [ -f "$h" ] || continue
+    base="$(basename "$h")"
+    case "$base" in *.sample|*.bak|*.pre-uvx-fix|*.morto-backup) continue ;; esac
+    # Hook do proprio CRG: sera substituido pelo nosso, nao conta como terceiro.
+    grep -q 'code-review-graph' "$h" 2>/dev/null && continue
+    out="$out $base"
+  done
+  printf '%s\n' "${out# }"
+}
+
 # --- 1. Instalacao padrao do CRG ---------------------------------------------
 
-echo "Configurando code-review-graph para Codex e OpenCode neste repositorio..."
-crg install --platform codex
-crg install --platform opencode
-crg build
+run_install() {
+  echo "Configurando code-review-graph para Codex e OpenCode neste repositorio..."
+  crg install --platform codex
+  crg install --platform opencode
+  crg build
+}
 
 # --- 2. Correcao das chamadas nuas -------------------------------------------
 # Idempotente: o grupo opcional `(uvx )?` absorve um prefixo ja existente, entao
@@ -92,15 +125,20 @@ fix_bare_calls() {
   fi
 }
 
-echo "Corrigindo chamadas nuas gravadas pelo instalador..."
-fix_bare_calls "$HOME/.codex/hooks.json"                        "~/.codex/hooks.json"
-fix_bare_calls "$HOME/.config/opencode/plugins/crg-plugin.ts"   "plugin global do opencode"
-fix_bare_calls "$ROOT/.opencode/plugins/crg-plugin.ts"          "plugin do opencode no projeto"
+run_fixes() {
+  echo "Corrigindo chamadas nuas gravadas pelo instalador..."
+  fix_bare_calls "$HOME/.codex/hooks.json"                        "~/.codex/hooks.json"
+  fix_bare_calls "$HOME/.config/opencode/plugins/crg-plugin.ts"   "plugin global do opencode"
+  fix_bare_calls "$ROOT/.opencode/plugins/crg-plugin.ts"          "plugin do opencode no projeto"
+}
 
 # O instalador do CRG so reconhece a propria entrada literal em
 # ~/.codex/hooks.json. Depois que a corrigimos para `uvx`, ele deixa de
 # reconhece-la e ACRESCENTA outra copia -- entao o update do grafo passa a rodar
 # duas vezes por tool use. Removemos as repetidas a cada bootstrap.
+#
+# A logica mora em scripts/dedup-codex-hooks.mjs para poder ser testada sem
+# instalar nada; ver test/bootstrap-crg.test.mjs.
 dedup_codex_hooks() {
   local path="$HOME/.codex/hooks.json"
   [ -f "$path" ] || return 0
@@ -108,41 +146,8 @@ dedup_codex_hooks() {
     echo "  aviso: node ausente; nao deduplicei ~/.codex/hooks.json" >&2
     return 0
   fi
-  node - "$path" <<'NODE'
-const fs = require('fs')
-const p = process.argv[2]
-let j
-try { j = JSON.parse(fs.readFileSync(p, 'utf8')) } catch { process.exit(0) }
-if (!j || typeof j.hooks !== 'object' || j.hooks === null) process.exit(0)
-
-let removed = 0
-for (const [name, arr] of Object.entries(j.hooks)) {
-  if (!Array.isArray(arr)) continue
-  const seen = new Set()
-  for (const entry of arr) {
-    if (!entry || !Array.isArray(entry.hooks)) continue
-    entry.hooks = entry.hooks.filter((h) => {
-      const key = JSON.stringify(h)
-      if (seen.has(key)) { removed++; return false }
-      seen.add(key)
-      return true
-    })
-  }
-  // Entrada que ficou sem nenhum hook nao serve para nada.
-  j.hooks[name] = arr.filter((e) => e && Array.isArray(e.hooks) && e.hooks.length > 0)
+  node "$SCRIPT_DIR/dedup-codex-hooks.mjs" "$path"
 }
-
-if (removed > 0) {
-  fs.copyFileSync(p, p + '.pre-dedup')
-  fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n')
-  console.log('  deduplicado: ~/.codex/hooks.json (' + removed + ' hook(s) repetido(s) removido(s))')
-} else {
-  console.log('  sem duplicatas: ~/.codex/hooks.json')
-}
-NODE
-}
-
-dedup_codex_hooks
 
 # --- 3. Hooks git versionados ------------------------------------------------
 # .git/hooks nunca sai em clone. .githooks e diretorio comum, entra no git e
@@ -168,7 +173,7 @@ install_githooks() {
 # .git/hooks para de rodar, sem aviso. Por isso so ativamos quando nao ha hook
 # de terceiro em jogo.
 set_hooks_path() {
-  local current others="" h base
+  local current others hdir
   current="$(git -C "$ROOT" config core.hooksPath 2>/dev/null || true)"
 
   if [ "$current" = ".githooks" ]; then
@@ -181,16 +186,7 @@ set_hooks_path() {
     return 0
   fi
 
-  if [ -d "$ROOT/.git/hooks" ]; then
-    for h in "$ROOT"/.git/hooks/*; do
-      [ -f "$h" ] || continue
-      base="$(basename "$h")"
-      case "$base" in *.sample|*.bak|*.pre-uvx-fix|*.morto-backup) continue ;; esac
-      # Hook do proprio CRG: sera substituido pelo nosso, nao conta como terceiro.
-      grep -q 'code-review-graph' "$h" 2>/dev/null && continue
-      others="$others $base"
-    done
-  fi
+  others="$(foreign_hooks "$ROOT")"
 
   if [ -d "$ROOT/.husky" ] || [ -n "$others" ]; then
     echo "  AVISO: hooks de terceiro presentes ($(echo "${others:-.husky}" | xargs))." >&2
@@ -199,26 +195,57 @@ set_hooks_path() {
     return 0
   fi
 
+  # core.hooksPath e configuracao do repositorio, nao do worktree: ativar daqui
+  # vale para todos os worktrees. Como o valor e relativo, cada um resolve para
+  # o proprio .githooks -- que e o efeito desejado, mas convem dizer em voz alta.
+  if [ ! -d "$ROOT/.git" ]; then
+    echo "  nota: rodando em worktree; core.hooksPath vale para o repositorio inteiro."
+  fi
+
   git -C "$ROOT" config core.hooksPath .githooks
   echo "  core.hooksPath = .githooks"
 
   # O pre-commit morto do CRG fica inerte com o hooksPath novo; aposenta para
-  # nao confundir quem for depurar depois.
-  if [ -f "$ROOT/.git/hooks/pre-commit" ] \
-     && grep -q 'code-review-graph' "$ROOT/.git/hooks/pre-commit" 2>/dev/null; then
-    mv "$ROOT/.git/hooks/pre-commit" "$ROOT/.git/hooks/pre-commit.morto-backup"
-    echo "  aposentado: .git/hooks/pre-commit -> pre-commit.morto-backup"
+  # nao confundir quem for depurar depois. Pergunta ao git onde ele esta: em
+  # worktree nao e `$ROOT/.git/hooks`.
+  hdir="$(hooks_dir "$ROOT")" || return 0
+  if [ -f "$hdir/pre-commit" ] \
+     && grep -q 'code-review-graph' "$hdir/pre-commit" 2>/dev/null; then
+    mv "$hdir/pre-commit" "$hdir/pre-commit.morto-backup"
+    echo "  aposentado: $hdir/pre-commit -> pre-commit.morto-backup"
   fi
 }
 
-echo "Instalando hooks versionados..."
-install_githooks
-set_hooks_path
+# --- 4. Ordem de execucao ----------------------------------------------------
 
-# --- 4. Estado final ---------------------------------------------------------
+main() {
+  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+    echo "Erro: execute este script dentro de um repositorio Git." >&2
+    exit 1
+  }
 
-echo
-crg status
-echo
-echo "Portao de frescor: compare 'Built at commit' acima com \`git rev-parse HEAD\`."
-echo "Depois de cada commit, .git/crg-last-update registra sha e status do update."
+  if ! command -v uvx >/dev/null 2>&1; then
+    echo "Erro: uvx nao foi encontrado. Instale uv antes de continuar." >&2
+    exit 1
+  fi
+
+  run_install
+  run_fixes
+  dedup_codex_hooks
+
+  echo "Instalando hooks versionados..."
+  install_githooks
+  set_hooks_path
+
+  echo
+  crg status
+  echo
+  echo "Portao de frescor: compare 'Built at commit' acima com \`git rev-parse HEAD\`."
+  echo "Depois de cada commit, .git/crg-last-update registra sha e status do update."
+}
+
+# Executado direto roda tudo; `source` expoe apenas as funcoes, que e como
+# test/bootstrap-crg.test.mjs as exercita sem instalar nada.
+if [ "${BASH_SOURCE[0]:-$0}" = "${0}" ]; then
+  main "$@"
+fi
