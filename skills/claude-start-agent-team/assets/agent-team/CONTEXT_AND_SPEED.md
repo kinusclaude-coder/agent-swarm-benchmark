@@ -13,13 +13,12 @@ Para edicao trivial de arquivo unico, leitura direta pode ser mais rapida que o 
 Instalar CRG somente no repositorio de teste, apos revisar o que a instalacao alterara:
 
 ```bash
-pipx install code-review-graph
-code-review-graph install --platform codex
-code-review-graph install --platform opencode
-code-review-graph build
+agent-team/scripts/bootstrap-crg.sh
 ```
 
-Mantenha o grafo com `code-review-graph update` ou `watch`. OMO recebe apenas pacote CRG e subtarefas independentes.
+O bootstrap instala o CRG para Codex e OpenCode, constroi o primeiro grafo e corrige um defeito do proprio pacote: o instalador grava os hooks com chamada nua (`code-review-graph update`), mas o binario nao fica no PATH -- so existe via `uvx`. Sem a correcao o hook e pulado em silencio e o grafo envelhece sem ninguem perceber.
+
+Nunca chame `code-review-graph` direto; use `uvx code-review-graph <comando>`. O grafo se mantem sozinho pelo hook `.githooks/post-commit` depois de cada commit. OMO recebe apenas pacote CRG e subtarefas independentes.
 
 ## Metricas de velocidade
 

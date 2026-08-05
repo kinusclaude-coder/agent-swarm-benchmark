@@ -151,7 +151,7 @@ fi
 # 3. Kit de origem -------------------------------------------------------------
 [ -n "$KIT_SRC" ] || KIT_SRC="$SKILL_DIR/assets/agent-team"
 KIT_SRC="$(cd "$KIT_SRC" 2>/dev/null && pwd)" || die "kit nao encontrado em '$KIT_SRC'."
-for required in HARD_RULES.md ROUTING.md scripts/team.mjs scripts/bootstrap-crg.sh config/agents.json; do
+for required in HARD_RULES.md ROUTING.md scripts/team.mjs scripts/bootstrap-crg.sh config/agents.json githooks/post-commit githooks/pre-commit; do
   [ -f "$KIT_SRC/$required" ] || die "kit incompleto: falta $required em $KIT_SRC."
 done
 DEST="$ROOT/agent-team"

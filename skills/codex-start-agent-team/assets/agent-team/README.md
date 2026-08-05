@@ -89,3 +89,7 @@ No diretorio raiz do repositorio escolhido, execute:
 ```
 
 O script recusa diretorios sem Git, configura CRG para Codex e OpenCode e constroi o primeiro grafo. OMO ja esta instalado no OpenCode com o preset global `glm-swarm`; para a rodada GLM, entre no worktree e rode o comando local configurado (atualmente `opencode --auto`).
+
+O bootstrap tambem instala `.githooks/` e aponta `core.hooksPath` para la (so quando nao ha husky nem hook de terceiro). A partir dai cada commit atualiza o grafo e registra o resultado em `.git/crg-last-update`. Portao de frescor: `uvx code-review-graph status` deve mostrar `Built at commit` igual a `git rev-parse HEAD`; se divergir, o grafo esta velho e o contexto entregue aos agentes esta errado.
+
+`.githooks/pre-commit` e um escudo intencional e inerte -- nao remova. Sem ele o instalador do CRG gravaria ali a versao quebrada, em diretorio versionado, e ela se propagaria para todo clone. O proprio arquivo explica o motivo.
