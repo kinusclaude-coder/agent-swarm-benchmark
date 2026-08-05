@@ -7,7 +7,7 @@ import process from 'node:process';
 const root = resolve(import.meta.dirname, '..');
 const config = JSON.parse(await readFile(resolve(root, 'config/agents.json'), 'utf8'));
 
-export const OWNERS = ['codex', 'glm-omo', 'gpt-oss-local'];
+export const OWNERS = ['codex', 'glm-omo', 'gpt-oss-local', 'claude'];
 export const OWNER_MODES = ['qualidade', 'preservacao', 'contingencia'];
 export const CAPACITY_MODES = ['green', 'yellow', 'red'];
 
@@ -215,9 +215,9 @@ export function renderHandoff({ from, to, mode, worktree, reason, timestamp }) {
 function usage() {
   console.log(`Uso:
   node scripts/team.mjs status
-  node scripts/team.mjs route "descricao da tarefa" --risk <baixo|medio|alto|critico> [--local-only] [--capacity <green|yellow|red>] [--deepseek-budget <usd>] [--owner <codex|glm-omo|gpt-oss-local>]
+  node scripts/team.mjs route "descricao da tarefa" --risk <baixo|medio|alto|critico> [--local-only] [--capacity <green|yellow|red>] [--deepseek-budget <usd>] [--owner <codex|glm-omo|gpt-oss-local|claude>]
   node scripts/team.mjs owner
-  node scripts/team.mjs owner set <codex|glm-omo|gpt-oss-local> --mode <qualidade|preservacao|contingencia> --worktree <caminho> --reason "<motivo>"
+  node scripts/team.mjs owner set <codex|glm-omo|gpt-oss-local|claude> --mode <qualidade|preservacao|contingencia> --worktree <caminho> --reason "<motivo>"
   node scripts/team.mjs load <gpt|qwen|coder|next> [--context 16384]
   node scripts/team.mjs unload <gpt|qwen|coder|next>
   node scripts/team.mjs chat <gpt|qwen|coder|next> <arquivo-do-prompt>

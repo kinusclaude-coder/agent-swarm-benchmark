@@ -16,7 +16,7 @@ contexto por CRG, dono unico, ledger e criterios de aceite.
 ~/.codex/skills/start-agent-team/scripts/start_agent_team.sh <caminho-do-repo>
 ```
 
-Opcoes: `--owner codex|glm-omo|gpt-oss-local`, `--mode qualidade|preservacao|contingencia`,
+Opcoes: `--owner codex|glm-omo|gpt-oss-local|claude`, `--mode qualidade|preservacao|contingencia`,
 `--kit <caminho>` (ou `AGENT_TEAM_KIT_SRC`), `--install-missing`, `--no-crg`, `--no-tests`, `--dry-run`.
 
 O script e idempotente: recusa diretorio sem Git, copia o kit apenas onde o arquivo nao existe,

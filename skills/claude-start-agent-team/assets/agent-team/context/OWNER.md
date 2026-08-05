@@ -8,7 +8,7 @@ Preencha antes de qualquer agente editar. Existe exatamente um dono por rodada e
 - timestamp: nao definido
 - reason: nao definido
 
-Valores aceitos: owner `codex` | `glm-omo` | `gpt-oss-local`; mode `qualidade` | `preservacao` | `contingencia`.
+Valores aceitos: owner `codex` | `glm-omo` | `gpt-oss-local` | `claude`; mode `qualidade` | `preservacao` | `contingencia`.
 
 `claude-lane`, `claude-juiz`, GLM, DeepSeek e os modelos locais executam subtarefas; nenhum deles vira dono da rodada nem integra a entrega.
 
