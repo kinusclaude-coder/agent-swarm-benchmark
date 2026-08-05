@@ -15,11 +15,21 @@
       "model": "openai/gpt-oss-120b",
       "contextLength": 65536,
       "reasoning": "medium",
-      "role": "lider tecnico local: arquitetura, codigo critico, depuracao e revisao",
+      "role": "revisor de escalada (nivel 2): entra quando o nivel 1 nao acha nada, ou direto em mudanca critica",
       "parallel": 1,
       "contextValidadoEm": "2026-08-05: 63.4GB, 30% RAM livre com os 3 residentes",
       "engine": "gguf",
-      "parallelNota": "GGUF/llama.cpp DIVIDE o contexto pelos slots: parallel 2 deixaria 32768 uteis de 65536. Manter 1."
+      "parallelNota": "GGUF/llama.cpp DIVIDE o contexto pelos slots: parallel 2 deixaria 32768 uteis de 65536. Manter 1.",
+      "taxaDeteccao": "7/10 em defeito plantado conhecido (2026-08-05)"
+    },
+    "gpt20": {
+      "model": "openai/gpt-oss-20b",
+      "engine": "mlx",
+      "contextLength": 65536,
+      "parallel": 2,
+      "role": "revisor de primeira passada (nivel 1): sempre carregado, barato",
+      "taxaDeteccao": "3/10 no mesmo teste; efeito alto NAO ajuda -- gasta o orcamento inteiro em raciocinio e devolve vazio em ~metade das chamadas",
+      "contextValidadoEm": "2026-08-05: 12,1GB, deixa 60% de RAM livre com os tres locais"
     },
     "qwen": {
       "model": "qwen/qwen3.6-35b-a3b",

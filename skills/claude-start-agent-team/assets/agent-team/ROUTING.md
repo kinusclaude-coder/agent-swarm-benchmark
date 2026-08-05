@@ -47,6 +47,48 @@ DeepSeek entra como Explorer/Tester do Council enquanto o credito inicial estive
 
 Nao crie um segundo orquestrador permanente: OMO coordena o enxame; Codex continua dono do fluxo.
 
+## Escada de revisao local
+
+Revisao critica sobe por niveis. O gatilho para subir NAO e "o revisor falhou"
+-- revisao que falha e invisivel: um revisor que nao achou nada e um revisor que
+achou nada produzem a mesma saida. O gatilho e **"nao achou nada"**, que e
+justamente a resposta menos confiavel de um revisor.
+
+| Nivel | Modelo | Sobe quando |
+| --- | --- | --- |
+| 1 | GPT-OSS-20B (local, 12GB, sempre carregado) | sempre comeca aqui |
+| 2 | GPT-OSS-120B (local, 63GB, sob demanda) | o nivel 1 nao achou nada, OU a mudanca e de classe critica |
+| 3 | DeepSeek V4 Flash ou claude-juiz | o nivel 2 tambem nao achou nada em mudanca critica |
+
+Classe critica (do HARD_RULES): pagamento, auth, seguranca, migracao,
+concorrencia, exclusao, dados sensiveis, producao. Nessas, o nivel 2 e
+obrigatorio desde o inicio -- nao se espera o nivel 1 falhar.
+
+### Por que a escada, e nao um revisor so
+
+Taxa de deteccao medida em 2026-08-05, defeito plantado conhecido, 10 amostras:
+
+| Modelo | Achou |
+| --- | --- |
+| GPT-OSS-120B | 7/10 |
+| GPT-OSS-20B | 3/10 |
+| Qwen3-Coder-Next 80B | 0/3 |
+| Qwen 35B | 0/1 |
+
+Nenhum revisa de forma confiavel sozinho: ate o melhor deixa passar 3 de cada
+10. Dois revisores independentes a 70% deixam escapar ~9%, contra 30% de um so.
+E a base numerica da regra de segunda revisao obrigatoria do HARD_RULES.
+
+### Coreografia de memoria
+
+Os niveis 1 e 2 nao cabem carregados ao mesmo tempo com os demais locais (12 +
+63 + 37 passa dos 128GB). Subir de nivel exige descarregar o nivel 1; sao ~13s.
+Em compensacao, o dia a dia roda com 60% de RAM livre em vez de 18%.
+
+Reaplique a configuracao com:
+    node agent-team/scripts/carregar-modelos-locais.mjs
+
+
 ## Modos de capacidade
 
 | Modo | Orquestrador operacional | Revisor final | Quando usar |
