@@ -1,0 +1,71 @@
+{
+  "lmStudioBaseUrl": "http://localhost:1234",
+  "commands": {
+    "glmSwarm": "opencode --auto",
+    "claudeLane": "claudenow",
+    "claudeJudge": "claudenow",
+    "overrides": {
+      "glmSwarm": "AGENT_TEAM_GLM_SWARM_COMMAND",
+      "claudeLane": "AGENT_TEAM_CLAUDE_LANE_COMMAND",
+      "claudeJudge": "AGENT_TEAM_CLAUDE_JUDGE_COMMAND"
+    }
+  },
+  "localAgents": {
+    "gpt": {
+      "model": "openai/gpt-oss-120b",
+      "contextLength": 131072,
+      "reasoning": "medium",
+      "role": "lider tecnico local: arquitetura, codigo critico, depuracao e revisao"
+    },
+    "qwen": {
+      "model": "qwen/qwen3.6-35b-a3b",
+      "contextLength": 8192,
+      "reasoning": "off",
+      "role": "trabalhador rapido: triagem, planos curtos, logs e tarefas simples"
+    },
+    "coder": {
+      "model": "qwen/qwen3-coder-30b",
+      "contextLength": 8192,
+      "role": "executor economico: boilerplate, refactors mecanicos e testes; sempre validar"
+    },
+    "next": {
+      "model": "qwen/qwen3-coder-next",
+      "contextLength": 16384,
+      "role": "reparo alternativo depois de falhas repetidas de teste"
+    }
+  },
+  "cloudAgents": {
+    "glm": {
+      "model": "glm-5.2",
+      "baseUrl": "https://api.z.ai/api/coding/paas/v4",
+      "credentialEnv": "ZAI_API_KEY",
+      "role": "contexto grande e segunda implementacao em nuvem"
+    },
+    "deepseek": {
+      "model": "deepseek-v4-flash",
+      "resolvedModel": "DeepSeek-V4-Flash-0731",
+      "proModel": "deepseek-v4-pro",
+      "baseUrl": "https://api.deepseek.com",
+      "credentialEnv": "DEEPSEEK_API_KEY",
+      "initialBudgetUsd": 5,
+      "role": "Flash e a lane cloud economica: Explorer, testes, investigacao e implementacao isolada; Pro so por escalada explicita"
+    },
+    "claude-lane": {
+      "access": "comando configurado, sempre em worktree proprio",
+      "command": "claudeLane",
+      "canEdit": true,
+      "canJudge": false,
+      "contract": "templates/CLAUDE_LANE.md",
+      "role": "lane cloud pareada: Explorer, Tester, Fixer e implementacao isolada da lane GLM"
+    },
+    "claude-juiz": {
+      "access": "sessao de revisao independente, iniciada apos a primeira evidencia objetiva",
+      "command": "claudeJudge",
+      "canEdit": false,
+      "canJudge": true,
+      "contract": "templates/CLAUDE_JUDGE.md",
+      "input": "diff, testes executados, alternativas e criterios de aceite",
+      "role": "revisao independente obrigatoria em risco critico; nunca edita, nunca integra"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "local-agent-team",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "status": "node scripts/team.mjs status"
+  }
+}
