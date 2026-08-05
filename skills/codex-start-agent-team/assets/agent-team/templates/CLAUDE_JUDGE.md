@@ -14,6 +14,37 @@ Comando: `claudeJudge` em `config/agents.json` (`AGENT_TEAM_CLAUDE_JUDGE_COMMAND
 
 Sem `.env`, chaves, dados pessoais, dumps de producao ou codigo fora do escopo.
 
+## Como invocar: o juiz precisa poder EXECUTAR
+
+O juiz que apenas le o relatorio do autor e mais fraco que o juiz que verifica
+por conta propria. Os melhores vereditos deste kit abrem com "verifiquei por
+leitura E execucao, nao pelo relatorio" -- e foram eles que pegaram defeito que
+o resumo escondia.
+
+O oposto tambem ja aconteceu: um juiz recebeu `--allowedTools` sem permissao de
+teste, tentou rodar a suite, foi negado, e **aprovou por leitura de codigo com a
+checagem de testes marcada como NAO VERIFICADA**. O portao passou sem executar
+nada.
+
+Invoque com permissao de leitura e de verificacao, nunca de escrita:
+
+    claudenow -p --output-format text \
+      --allowedTools "Read" "Glob" "Grep" \
+        "Bash(git diff:*)" "Bash(git log:*)" "Bash(git show:*)" \
+        "Bash(npm test:*)" "Bash(npx tsc:*)" "Bash(npx vitest:*)" \
+      < pacote.md > veredito.md
+
+Nenhuma ferramenta de escrita entra na lista -- a regra 1 continua valendo. O
+que muda e o juiz poder confirmar que a suite passa de verdade, em vez de
+confiar na contagem que o autor escreveu no pacote.
+
+### Tempo de resposta
+
+A revisao leva de 3 a 8 minutos e a saida so aparece no fim: o arquivo fica em
+0 bytes ate terminar. Isso ja foi confundido com travamento duas vezes. Antes de
+declarar juiz travado, espere 8 minutos e confira o TAMANHO do arquivo, nao a
+existencia dele.
+
 ## Regras
 
 1. O juiz nao edita arquivos, nao abre worktree e nao integra nada.
