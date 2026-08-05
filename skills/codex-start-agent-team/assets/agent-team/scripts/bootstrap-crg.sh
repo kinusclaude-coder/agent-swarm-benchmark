@@ -46,13 +46,20 @@ fix_bare_calls() {
   [ -f "$path" ] || return 0
   grep -q 'code-review-graph' "$path" 2>/dev/null || return 0
 
-  # O delimitador do `s` NAO pode ser `|`: as alternativas do grupo
-  # (update|status|...) fechariam o comando cedo, o sed falharia, e a correcao
-  # nao aconteceria. Usamos `#`.
+  # Duas armadilhas neste sed:
+  #
+  # 1. O delimitador do `s` NAO pode ser `|`: as alternativas do grupo
+  #    (update|status|...) fechariam o comando cedo, o sed falharia em silencio
+  #    e a correcao nao aconteceria. Por isso `#`.
+  #
+  # 2. So reescrevemos em POSICAO DE COMANDO -- inicio de linha, depois de
+  #    `&&`/`;`/`||`, ou dentro de crase. Sem essa ancora, o sed tambem
+  #    reescrevia prosa, como "statusMessage": "Checking code-review-graph
+  #    status", que nao e comando nenhum.
   tmp="$path.crg-tmp.$$"
   if ! sed -E \
       -e 's#command -v code-review-graph#command -v uvx#g' \
-      -e 's#(uvx )?code-review-graph (update|status|detect-changes)#uvx code-review-graph \2#g' \
+      -e 's#(^[[:space:]]*|\&\& |; |\|\| |`)(uvx )?code-review-graph (update|status|detect-changes)#\1uvx code-review-graph \3#g' \
       "$path" > "$tmp"; then
     rm -f "$tmp"
     echo "  ERRO: nao consegui reescrever $label. Corrija a mao:" >&2
@@ -75,6 +82,53 @@ echo "Corrigindo chamadas nuas gravadas pelo instalador..."
 fix_bare_calls "$HOME/.codex/hooks.json"                        "~/.codex/hooks.json"
 fix_bare_calls "$HOME/.config/opencode/plugins/crg-plugin.ts"   "plugin global do opencode"
 fix_bare_calls "$ROOT/.opencode/plugins/crg-plugin.ts"          "plugin do opencode no projeto"
+
+# O instalador do CRG so reconhece a propria entrada literal em
+# ~/.codex/hooks.json. Depois que a corrigimos para `uvx`, ele deixa de
+# reconhece-la e ACRESCENTA outra copia -- entao o update do grafo passa a rodar
+# duas vezes por tool use. Removemos as repetidas a cada bootstrap.
+dedup_codex_hooks() {
+  local path="$HOME/.codex/hooks.json"
+  [ -f "$path" ] || return 0
+  if ! command -v node >/dev/null 2>&1; then
+    echo "  aviso: node ausente; nao deduplicei ~/.codex/hooks.json" >&2
+    return 0
+  fi
+  node - "$path" <<'NODE'
+const fs = require('fs')
+const p = process.argv[2]
+let j
+try { j = JSON.parse(fs.readFileSync(p, 'utf8')) } catch { process.exit(0) }
+if (!j || typeof j.hooks !== 'object' || j.hooks === null) process.exit(0)
+
+let removed = 0
+for (const [name, arr] of Object.entries(j.hooks)) {
+  if (!Array.isArray(arr)) continue
+  const seen = new Set()
+  for (const entry of arr) {
+    if (!entry || !Array.isArray(entry.hooks)) continue
+    entry.hooks = entry.hooks.filter((h) => {
+      const key = JSON.stringify(h)
+      if (seen.has(key)) { removed++; return false }
+      seen.add(key)
+      return true
+    })
+  }
+  // Entrada que ficou sem nenhum hook nao serve para nada.
+  j.hooks[name] = arr.filter((e) => e && Array.isArray(e.hooks) && e.hooks.length > 0)
+}
+
+if (removed > 0) {
+  fs.copyFileSync(p, p + '.pre-dedup')
+  fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n')
+  console.log('  deduplicado: ~/.codex/hooks.json (' + removed + ' hook(s) repetido(s) removido(s))')
+} else {
+  console.log('  sem duplicatas: ~/.codex/hooks.json')
+}
+NODE
+}
+
+dedup_codex_hooks
 
 # --- 3. Hooks git versionados ------------------------------------------------
 # .git/hooks nunca sai em clone. .githooks e diretorio comum, entra no git e
