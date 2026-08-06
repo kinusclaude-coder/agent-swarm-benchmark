@@ -51,20 +51,27 @@ export function normalizeEstado(estado) {
   return normalized;
 }
 
-function campo(nome, valor) {
+// `estrito` separa escrita de leitura. Na escrita o campo longo e recusado, para
+// o autor resumir. Na leitura ele e truncado: uma linha ja gravada acima do limite
+// -- por versao anterior do script ou edicao manual -- nao pode derrubar `show`
+// nem `set`, senao o arquivo mata a ferramenta que o mantem e o STATUS congela.
+function campo(nome, valor, { estrito = true } = {}) {
   const texto = String(valor ?? '').trim().replace(/\s+/g, ' ');
   if (!texto) throw new Error(`${nome} e obrigatorio no status da lane.`);
   if (texto.includes('|')) throw new Error(`${nome} nao pode conter "|": o caractere separa os campos do protocolo.`);
-  if (texto.length > CAMPO_LIMITE) throw new Error(`${nome} passa de ${CAMPO_LIMITE} caracteres; resuma antes de publicar o status.`);
+  if (texto.length > CAMPO_LIMITE) {
+    if (estrito) throw new Error(`${nome} passa de ${CAMPO_LIMITE} caracteres; resuma antes de publicar o status.`);
+    return `${texto.slice(0, CAMPO_LIMITE - 1)}…`;
+  }
   return texto;
 }
 
-export function formatStatusLine({ lane, modelo, tarefa, eta, estado }) {
+export function formatStatusLine({ lane, modelo, tarefa, eta, estado }, opcoes = {}) {
   return [
-    `TIME: ${campo('lane', lane)}`,
-    `MODELO: ${campo('modelo', modelo)}`,
-    `TAREFA: ${campo('tarefa', tarefa)}`,
-    `ETA: ${campo('eta', eta)}`,
+    `TIME: ${campo('lane', lane, opcoes)}`,
+    `MODELO: ${campo('modelo', modelo, opcoes)}`,
+    `TAREFA: ${campo('tarefa', tarefa, opcoes)}`,
+    `ETA: ${campo('eta', eta, opcoes)}`,
     `ESTADO: ${normalizeEstado(estado)}`,
   ].join(' | ');
 }
@@ -108,7 +115,8 @@ export function parseStatus(text) {
 
 export function renderStatus({ entries = [], historico = [], timestamp }) {
   if (!timestamp) throw new Error('timestamp e obrigatorio para renderizar o status.');
-  const estado = entries.length ? entries.map(formatStatusLine).join('\n') : ESTADO_VAZIO;
+  // Renderizacao e leitura: tolera o que ja esta gravado em vez de recusar.
+  const estado = entries.length ? entries.map((item) => formatStatusLine(item, { estrito: false })).join('\n') : ESTADO_VAZIO;
   const registro = (historico.length ? historico : [HISTORICO_VAZIO]).map((item) => `- ${item}`).join('\n');
   return `# Status das lanes
 
