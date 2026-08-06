@@ -28,6 +28,7 @@ Estas regras valem para todos os projetos. Uma regra do projeto pode ser mais re
 3. Todo agente declara arquivos lidos/alterados, testes, resultado e riscos restantes.
 4. Teste vermelho encerra a subtarefa como incompleta. Nao se mascara falha com mocks frouxos ou remocao de assercao.
 5. Inventar API, tabela, endpoint, import ou contrato e falha, mesmo se o codigo parecer plausivel.
+6. Converter codigo sincrono em assincrono e migracao de concorrencia, mesmo quando parece so acrescentar `await`. Toda invariante de mais de um passo perde a atomicidade que o event loop dava de graca: entre a leitura e a escrita nao havia ponto de suspensao, e a garantia era gratuita. Antes de converter, liste as invariantes multi-passo e declare, uma a uma, o que passa a proteger cada uma. Teste sequencial nao ve esse defeito -- ele so aparece sob concorrencia real.
 
 ## Paralelismo e estado
 
